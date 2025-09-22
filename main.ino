@@ -4,6 +4,9 @@
 
 #define ANALOG_READ_TIMES 30
 #define PIN_PAIR_COUNT 3
+#define PIN_DIGITAL_DVD 7
+#define PIN_DIGITAL_DOOR 8
+
 
 #define EEPROM_ADDRESS_DISTANCE 0
 #define EEPROM_VALUE_MIN_DISTANCE 1
@@ -81,7 +84,7 @@ class PinPair
 			unsigned int sum = 0;
 			for(int i = 0; i < N; i++){
 				sum += analogRead(pin);
-				delay(5);
+				delay(1);
 			}
 
 			return sum / N;
@@ -90,15 +93,32 @@ class PinPair
 
 
 
-const int digitalPinIndicatorArray[PIN_PAIR_COUNT] = {2, 3, 4}; 
+const int digitalPinIndicatorArray[PIN_PAIR_COUNT] = {4, 3, 2};
 
-PinPair<ANALOG_READ_TIMES> redPair(A0, A1);
-PinPair<ANALOG_READ_TIMES> greenPair(A2, A3);
-PinPair<ANALOG_READ_TIMES> bluePair(A4, A5);
+PinPair<ANALOG_READ_TIMES> redPair(A3, A0);
+PinPair<ANALOG_READ_TIMES> greenPair(A4, A1);
+PinPair<ANALOG_READ_TIMES> bluePair(A5, A2);
 PinPair<ANALOG_READ_TIMES>* pairArray[PIN_PAIR_COUNT] = {&redPair, &greenPair, &bluePair};
 
 int distanceValue = 0;
 
+bool doorIsOpen = false;
+
+
+
+static void changeState(bool newState)
+{
+	if(doorIsOpen != newState){
+		doorIsOpen = newState;
+		digitalWrite(PIN_DIGITAL_DOOR, !doorIsOpen);
+
+		//запускаем проигрывание двд при помощи импульса,
+		// удерживать нельзя ибо двд просто зависнет в ожидании команды 
+		digitalWrite(PIN_DIGITAL_DVD, HIGH);
+		delay(50);
+		digitalWrite(PIN_DIGITAL_DVD, LOW);
+	}
+}
 
 
 static void handlePairs()
@@ -118,6 +138,8 @@ static void handlePairs()
 
 		all &= isInRange;
 	}
+
+	changeState(all);
 
 	Serial.write(all ? "All setup\r\n" : "Not all\r\n");
 }
@@ -186,6 +208,12 @@ void setup() {
 		digitalWrite(digitalPinIndicatorArray[i], LOW);
 	}
 
+	pinMode(PIN_DIGITAL_DVD, OUTPUT);
+	digitalWrite(PIN_DIGITAL_DVD, LOW);
+
+	pinMode(PIN_DIGITAL_DOOR, OUTPUT);
+	digitalWrite(PIN_DIGITAL_DOOR, HIGH);
+
 	initializeValue();
 
 	SERIAL_PRINTFLN("GameOfMind safe v1.0");
@@ -198,11 +226,4 @@ void setup() {
 void loop() {
 	handlePairs();
 	handleSerialCommand();
-	// }
-	// Преобразуем в задержку (например, от 100 до 2000 мс)
-	// Можно настроить минимальную и максимальную задержку
-	// int delayTime = map(potValue, 0, 1023, 100, 2000);
-	// Serial.write(String(delayTime).c_str());
-
-	
 }

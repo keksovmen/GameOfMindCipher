@@ -11,6 +11,7 @@
 #define EEPROM_ADDRESS_DISTANCE 0
 #define EEPROM_VALUE_MIN_DISTANCE 1
 #define EEPROM_VALUE_MAX_DISTANCE 200
+#define EEPROM_VALUE_DEFAULT_DISTANCE 8
 
 #define SERIAL_PRINTFLN(fmt, ...) do { \
 	char buffer[128]; \
@@ -107,8 +108,6 @@ PinPair<ANALOG_READ_TIMES> greenPair(A4, A1);
 PinPair<ANALOG_READ_TIMES> bluePair(A5, A2);
 PinPair<ANALOG_READ_TIMES>* pairArray[PIN_PAIR_COUNT] = {&redPair, &greenPair, &bluePair};
 
-int distanceValue = 0;
-
 bool doorIsOpen = false;
 
 
@@ -117,7 +116,7 @@ static void changeState(bool newState)
 {
 	if(doorIsOpen != newState){
 		SERIAL_PRINTFLN("Changing door to: %d", !doorIsOpen);
-		
+
 		doorIsOpen = newState;
 		digitalWrite(PIN_DIGITAL_DOOR, !doorIsOpen);
 
@@ -130,6 +129,20 @@ static void changeState(bool newState)
 		digitalWrite(PIN_DIGITAL_DVD, LOW);
 	}
 }
+
+static void changeDistanceValue(int pairId, int val)
+{
+	if(pairId == -1){
+		for(int i = 0; i < PIN_PAIR_COUNT; i++){
+			changeDistanceValue(i, val);
+			pairArray[i]->setMaxDistance(val);
+		}
+	}else{
+		pairArray[pairId]->setMaxDistance(val);
+		EEPROM.write(EEPROM_ADDRESS_DISTANCE + pairId, val);
+	}
+}
+
 
 
 static void handlePairs()
@@ -155,29 +168,6 @@ static void handlePairs()
 	Serial.write(all ? "All setup\r\n" : "Not all\r\n");
 }
 
-static void changeDistanceValue(int val)
-{
-	distanceValue = val;
-
-	for(int i = 0; i < PIN_PAIR_COUNT; i++){
-		pairArray[i]->setMaxDistance(distanceValue);
-	}
-}
-
-static void initializeValue() {
-	int eepromValue = EEPROM.read(EEPROM_ADDRESS_DISTANCE);
-	
-	if (eepromValue >= EEPROM_VALUE_MIN_DISTANCE && eepromValue <= EEPROM_VALUE_MAX_DISTANCE) {
-		changeDistanceValue(eepromValue);
-		SERIAL_PRINTFLN("Loaded valid distance value from EEPROM: %d", distanceValue);
-	} else {
-		changeDistanceValue(15);
-		EEPROM.write(EEPROM_ADDRESS_DISTANCE, distanceValue);
-		SERIAL_PRINTFLN("Invalid EEPROM distance value detected. Set to default: %d", distanceValue);
-	}
-
-}
-
 static void handleSerialCommand()
 {
 	String command = Serial.readStringUntil('\n');
@@ -187,24 +177,48 @@ static void handleSerialCommand()
 		command.toUpperCase();
 		
 		if (command.startsWith("SET ")) {
-		String valueStr = command.substring(4);
-		valueStr.trim();
+			String valueStr = command.substring(4);
+			valueStr.trim();
+			int pairId = -1;
+			if(valueStr.indexOf(" ") != -1){
+				// два параметра
+				pairId = valueStr.substring(0, valueStr.indexOf(" ")).toInt();
+				valueStr = valueStr.substring(valueStr.indexOf(" "));
+				valueStr.trim();
+			}
+			
+			int distanceValue = valueStr.toInt();
+			
+			if(pairId >= PIN_PAIR_COUNT || pairId < -1){
+				SERIAL_PRINTFLN("Invalid Pin id: %d, will use ALL as default", pairId);
+				pairId = -1;
+			}
+
+			if (distanceValue >= EEPROM_VALUE_MIN_DISTANCE && distanceValue <= EEPROM_VALUE_MAX_DISTANCE) {
+				changeDistanceValue(pairId, distanceValue);
+				SERIAL_PRINTFLN("Value set to: %d", distanceValue);
+			} else {
+				SERIAL_PRINTFLN("Error: Value must be between %d and %d", EEPROM_VALUE_MIN_DISTANCE, EEPROM_VALUE_MAX_DISTANCE);
+			}
 		
-		int newValue = valueStr.toInt();
-		
-		if (newValue >= EEPROM_VALUE_MIN_DISTANCE && newValue <= EEPROM_VALUE_MAX_DISTANCE) {
-			changeDistanceValue(newValue);
-			EEPROM.write(EEPROM_ADDRESS_DISTANCE, distanceValue);
-			SERIAL_PRINTFLN("Value set to: %d", distanceValue);
 		} else {
-			SERIAL_PRINTFLN("Error: Value must be between %d and %d", EEPROM_VALUE_MIN_DISTANCE, EEPROM_VALUE_MAX_DISTANCE);
+			SERIAL_PRINTFLN("Unknown command. Available: SET");
 		}
-		
-		} else if (command.equals("GET")) {
-		SERIAL_PRINTFLN("Current distance value: %d", distanceValue);
-		
+	}
+}
+
+
+
+static void initializeValue() {
+	for(int i = 0; i < PIN_PAIR_COUNT; i++){
+		int maxDistance = EEPROM.read(EEPROM_ADDRESS_DISTANCE + i);
+
+		if (maxDistance >= EEPROM_VALUE_MIN_DISTANCE && maxDistance <= EEPROM_VALUE_MAX_DISTANCE) {
+			changeDistanceValue(i, maxDistance);
+			SERIAL_PRINTFLN("Loaded valid distance value for pin: %d, from EEPROM: %d", i, maxDistance);
 		} else {
-		SERIAL_PRINTFLN("Unknown command. Available: SET, GET, RESET");
+			changeDistanceValue(i, EEPROM_VALUE_DEFAULT_DISTANCE);
+			SERIAL_PRINTFLN("Invalid EEPROM distance value detected for pin %d. Set to default: %d", i, EEPROM_VALUE_DEFAULT_DISTANCE);
 		}
 	}
 }
@@ -230,8 +244,8 @@ void setup() {
 	SERIAL_PRINTFLN("GameOfMind safe v1.0");
 	SERIAL_PRINTFLN("Docs and instructions: https://github.com/keksovmen/GameOfMindCipher");
 	SERIAL_PRINTFLN("Commands:");
-	SERIAL_PRINTFLN("  SET <value> - Set distance value (%d-%d)", EEPROM_VALUE_MIN_DISTANCE, EEPROM_VALUE_MAX_DISTANCE);
-	SERIAL_PRINTFLN("  GET - Get current value");
+	SERIAL_PRINTFLN("  SET <pinID> <value> - Set distance for specific pin value (%d-%d)", EEPROM_VALUE_MIN_DISTANCE, EEPROM_VALUE_MAX_DISTANCE);
+	SERIAL_PRINTFLN("  SET <value> - Set distance for all pins value (%d-%d)", EEPROM_VALUE_MIN_DISTANCE, EEPROM_VALUE_MAX_DISTANCE);
 	SERIAL_PRINTFLN("\r\n");
 }
 

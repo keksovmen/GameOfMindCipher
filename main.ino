@@ -38,13 +38,20 @@ class PinPair
 
 		int readLed() const
 		{
+			//разряжаем кондер от накопленных помех при не вставленном штекере
+			pinMode(_ledPin, OUTPUT);
+			digitalWrite(_ledPin, LOW);
+			delay(5);
+			pinMode(_ledPin, INPUT);
+			delay(5);
+
 			_lastLedVal = _readPin(_ledPin);
 			return _lastLedVal;
 		}
 
 		bool isInRange() const
 		{
-			const unsigned int delta = abs(readPotentiometer() - readLed());
+			const int delta = abs(readPotentiometer() - readLed());
 			return delta <= _maxDistance;
 		}
 
@@ -75,13 +82,13 @@ class PinPair
 		mutable int _lastPotentiometerVal = 0;
 		mutable int _lastLedVal = 0;
 
-		unsigned int _maxDistance = 10;
+		int _maxDistance = 10;
 
 
 
-		unsigned int _readPin(int pin) const
+		int _readPin(int pin) const
 		{
-			unsigned int sum = 0;
+			long int sum = 0;
 			for(int i = 0; i < N; i++){
 				sum += analogRead(pin);
 				delay(1);
@@ -109,11 +116,15 @@ bool doorIsOpen = false;
 static void changeState(bool newState)
 {
 	if(doorIsOpen != newState){
+		SERIAL_PRINTFLN("Changing door to: %d", !doorIsOpen);
+		
 		doorIsOpen = newState;
 		digitalWrite(PIN_DIGITAL_DOOR, !doorIsOpen);
 
 		//запускаем проигрывание двд при помощи импульса,
 		// удерживать нельзя ибо двд просто зависнет в ожидании команды 
+		SERIAL_PRINTFLN("Toggling DVD");
+
 		digitalWrite(PIN_DIGITAL_DVD, HIGH);
 		delay(50);
 		digitalWrite(PIN_DIGITAL_DVD, LOW);
@@ -217,6 +228,7 @@ void setup() {
 	initializeValue();
 
 	SERIAL_PRINTFLN("GameOfMind safe v1.0");
+	SERIAL_PRINTFLN("Docs and instructions: https://github.com/keksovmen/GameOfMindCipher");
 	SERIAL_PRINTFLN("Commands:");
 	SERIAL_PRINTFLN("  SET <value> - Set distance value (%d-%d)", EEPROM_VALUE_MIN_DISTANCE, EEPROM_VALUE_MAX_DISTANCE);
 	SERIAL_PRINTFLN("  GET - Get current value");

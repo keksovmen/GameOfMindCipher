@@ -124,8 +124,14 @@ static void changeState(bool newState)
 		// удерживать нельзя ибо двд просто зависнет в ожидании команды 
 		SERIAL_PRINTFLN("Toggling DVD");
 
+		// в теории запускает двд, но после того как он запущен в первый раз
+		// надо отправлять единичный импульс для паузы и плея
 		digitalWrite(PIN_DIGITAL_DVD, HIGH);
-		delay(50);
+		delay(200);
+		digitalWrite(PIN_DIGITAL_DVD, LOW);
+		delay(200);
+		digitalWrite(PIN_DIGITAL_DVD, HIGH);
+		delay(200);
 		digitalWrite(PIN_DIGITAL_DVD, LOW);
 	}
 }

@@ -40,11 +40,11 @@ class PinPair
 		int readLed() const
 		{
 			//разряжаем кондер от накопленных помех при не вставленном штекере
-			pinMode(_ledPin, OUTPUT);
-			digitalWrite(_ledPin, LOW);
-			delay(5);
-			pinMode(_ledPin, INPUT);
-			delay(5);
+			//pinMode(_ledPin, OUTPUT);
+			//digitalWrite(_ledPin, LOW);
+			//delay(5);
+			//pinMode(_ledPin, INPUT);
+			//delay(5);
 
 			_lastLedVal = _readPin(_ledPin);
 			return _lastLedVal;
